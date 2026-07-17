@@ -1,8 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { Eye, EyeOff, Sparkles } from "lucide-react";
+import { Eye, EyeOff, Headset, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAdminAuth } from "@/core/context/AdminAuthContext";
@@ -261,6 +261,16 @@ function LoginPage() {
               </div>
             </form>
           ) : null}
+
+          <div className="mt-6 border-t border-border pt-4 text-center">
+            <Link
+              to="/support"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+            >
+              <Headset className="h-4 w-4" aria-hidden />
+              الدعم الفني — تواصل معنا
+            </Link>
+          </div>
         </CardContent>
       </Card>
     </div>
