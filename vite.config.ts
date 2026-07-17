@@ -21,6 +21,10 @@ export default defineConfig({
       nitro({
         // Vercel sets `VERCEL` during build — required for the correct serverless output layout.
         preset: process.env.VERCEL ? "vercel" : "node-server",
+        // Vercel's Node.js launcher expects a `(req, res)` handler; the default
+        // "web" entry format ({ fetch }) crashes every invocation with
+        // FUNCTION_INVOCATION_FAILED. Force the node-compatible entry.
+        vercel: { entryFormat: "node" },
       }),
     ],
   },
