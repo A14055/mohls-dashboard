@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllRows } from "./fetch-all-rows";
 
 import type { AppUser, UserStatus } from "@/core/types";
 
@@ -32,8 +33,10 @@ export async function countLeadsPerUser(
   userIds.forEach((id) => map.set(id, 0));
   if (userIds.length === 0) return map;
 
-  const { data } = await sb.from("leads").select("user_id");
-  for (const row of data ?? []) {
+  const data = await fetchAllRows<{ user_id: string | null }>((from, to) =>
+    sb.from("leads").select("user_id").order("id", { ascending: true }).range(from, to),
+  );
+  for (const row of data) {
     const uid = (row as { user_id: string | null }).user_id;
     if (!uid || !map.has(uid)) continue;
     map.set(uid, (map.get(uid) ?? 0) + 1);

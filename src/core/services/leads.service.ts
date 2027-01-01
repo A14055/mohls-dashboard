@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllRows } from "./fetch-all-rows";
 
 import { buildLeadUserDisplay, normalizeDisplayField } from "@/core/lead-user-display";
 import type { Lead } from "@/core/types";
@@ -22,14 +23,14 @@ type ProfileRow = {
 };
 
 export async function fetchLeadsMapped(sb: SupabaseClient): Promise<Lead[]> {
-  const { data, error } = await sb
-    .from("leads")
-    .select("id, user_id, office_id, office_name, city, contact_type, source, created_at")
-    .order("created_at", { ascending: false })
-    .limit(5000);
-  if (error) throw error;
-
-  const rows = (data ?? []) as LeadRow[];
+  const rows = await fetchAllRows<LeadRow>((from, to) =>
+    sb
+      .from("leads")
+      .select("id, user_id, office_id, office_name, city, contact_type, source, created_at")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to),
+  );
   const userIds = [
     ...new Set(
       rows.map((r) => normalizeDisplayField(r.user_id)).filter((id): id is string => Boolean(id)),

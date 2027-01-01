@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { fetchAllRows, riyadhStartOfDay, riyadhStartOfMonth } from "@/core/services/fetch-all-rows";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -120,15 +121,16 @@ export const fetchDashboardUsersFn = createServerFn({ method: "POST" })
 
     const [adminIds, anonIds] = await Promise.all([loadAdminProfileIds(sb), loadAnonymousAuthUserIds(sb)]);
 
-    const { data: profiles, error } = await sb
-      .from("profiles")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(2000);
+    const profiles = await fetchAllRows<Record<string, unknown>>((from, to) =>
+      sb
+        .from("profiles")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to),
+    );
 
-    if (error) throw error;
-
-    const rows = (profiles ?? []).filter((p) => !adminIds.has((p as { id: string }).id));
+    const rows = profiles.filter((p) => !adminIds.has((p as { id: string }).id));
     const userIds = rows.map((p) => (p as { id: string }).id);
 
     const visitMap = await countLeadsPerUser(sb, userIds);
@@ -175,10 +177,11 @@ export const fetchDashboardKpiFn = createServerFn({ method: "POST" })
 
     const [adminIds, anonIds] = await Promise.all([loadAdminProfileIds(sb), loadAnonymousAuthUserIds(sb)]);
 
-    const { data: profRows, error: profListErr } = await sb.from("profiles").select("id");
-    if (profListErr) throw profListErr;
+    const profRows = await fetchAllRows<{ id: string }>((from, to) =>
+      sb.from("profiles").select("id").order("id", { ascending: true }).range(from, to),
+    );
 
-    const totalUsers = (profRows ?? []).filter((r) => {
+    const totalUsers = profRows.filter((r) => {
       const id = (r as { id: string }).id;
       return !adminIds.has(id) && !anonIds.has(id);
     }).length;
@@ -195,8 +198,7 @@ export const fetchDashboardKpiFn = createServerFn({ method: "POST" })
     if (waRes.error) throw waRes.error;
     if (phRes.error) throw phRes.error;
 
-    const startDay = new Date();
-    startDay.setHours(0, 0, 0, 0);
+    const startDay = riyadhStartOfDay(0);
     const { count: todayLeadsCount, error: eToday } = await sb
       .from("leads")
       .select("id", { count: "exact", head: true })
@@ -209,12 +211,8 @@ export const fetchDashboardKpiFn = createServerFn({ method: "POST" })
       .in("moderation_status", ["submitted", "pending_review"]);
     if (ePending) throw ePending;
 
-    const weekStart = new Date();
-    weekStart.setDate(weekStart.getDate() - 7);
-    weekStart.setHours(0, 0, 0, 0);
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
+    const weekStart = riyadhStartOfDay(7);
+    const monthStart = riyadhStartOfMonth();
 
     async function countOffices(filters: Record<string, string | boolean>): Promise<number> {
       let q = sb.from("offices").select("id", { count: "exact", head: true });

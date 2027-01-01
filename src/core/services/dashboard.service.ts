@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { fetchAllRows, riyadhDateKey, riyadhStartOfDay } from "./fetch-all-rows";
+
 const MODERATION_ACTIONS = [
   "اعتماد مكتب",
   "رفض مكتب",
@@ -7,30 +9,32 @@ const MODERATION_ACTIONS = [
   "تعليق مكتب",
 ] as const;
 
+/** Day buckets follow Riyadh time so "today" and chart days match the admin's calendar. */
 function utcDateKey(isoTs: string): string {
-  return (isoTs ?? "").slice(0, 10);
+  return riyadhDateKey(isoTs);
 }
 
 /** Lead aggregates for dashboard charts */
 export async function fetchLeadTrend(
   sb: SupabaseClient,
   days = 14,
-): Promise<{ day: string; leads: number; visits: number }[]> {
-  const anchor = new Date();
-  anchor.setUTCHours(0, 0, 0, 0);
-  anchor.setUTCDate(anchor.getUTCDate() - (days - 1));
+): Promise<{ day: string; leads: number }[]> {
+  const anchor = riyadhStartOfDay(days - 1);
 
-  const { data, error } = await sb
-    .from("leads")
-    .select("created_at")
-    .gte("created_at", anchor.toISOString());
-  if (error) throw error;
+  const data = await fetchAllRows<{ created_at?: string }>((from, to) =>
+    sb
+      .from("leads")
+      .select("created_at")
+      .gte("created_at", anchor.toISOString())
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   const buckets: Record<string, number> = {};
 
   for (let i = 0; i < days; i++) {
-    const d = new Date(anchor);
-    d.setUTCDate(anchor.getUTCDate() + i);
+    const d = new Date(anchor.getTime() + i * 24 * 60 * 60 * 1000);
     buckets[utcDateKey(d.toISOString())] = 0;
   }
 
@@ -49,7 +53,6 @@ export async function fetchLeadTrend(
         day: "numeric",
       }),
       leads: buckets[key] ?? 0,
-      visits: Math.round((buckets[key] ?? 0) * 3.5),
     }));
 }
 
@@ -58,21 +61,22 @@ export async function fetchOfficesGrowth(
   sb: SupabaseClient,
   days = 14,
 ): Promise<{ day: string; offices: number }[]> {
-  const anchor = new Date();
-  anchor.setUTCHours(0, 0, 0, 0);
-  anchor.setUTCDate(anchor.getUTCDate() - (days - 1));
+  const anchor = riyadhStartOfDay(days - 1);
 
-  const { data, error } = await sb
-    .from("offices")
-    .select("created_at")
-    .gte("created_at", anchor.toISOString());
-  if (error) throw error;
+  const data = await fetchAllRows<{ created_at?: string }>((from, to) =>
+    sb
+      .from("offices")
+      .select("created_at")
+      .gte("created_at", anchor.toISOString())
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   const buckets: Record<string, number> = {};
 
   for (let i = 0; i < days; i++) {
-    const d = new Date(anchor);
-    d.setUTCDate(anchor.getUTCDate() + i);
+    const d = new Date(anchor.getTime() + i * 24 * 60 * 60 * 1000);
     buckets[utcDateKey(d.toISOString())] = 0;
   }
 
@@ -98,22 +102,23 @@ export async function fetchApprovalActivityTrend(
   sb: SupabaseClient,
   days = 14,
 ): Promise<{ day: string; reviews: number }[]> {
-  const anchor = new Date();
-  anchor.setUTCHours(0, 0, 0, 0);
-  anchor.setUTCDate(anchor.getUTCDate() - (days - 1));
+  const anchor = riyadhStartOfDay(days - 1);
 
-  const { data, error } = await sb
-    .from("activity_logs")
-    .select("created_at,action")
-    .gte("created_at", anchor.toISOString())
-    .in("action", [...MODERATION_ACTIONS]);
-  if (error) throw error;
+  const data = await fetchAllRows<{ created_at?: string }>((from, to) =>
+    sb
+      .from("activity_logs")
+      .select("created_at,action")
+      .gte("created_at", anchor.toISOString())
+      .in("action", [...MODERATION_ACTIONS])
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   const buckets: Record<string, number> = {};
 
   for (let i = 0; i < days; i++) {
-    const d = new Date(anchor);
-    d.setUTCDate(anchor.getUTCDate() + i);
+    const d = new Date(anchor.getTime() + i * 24 * 60 * 60 * 1000);
     buckets[utcDateKey(d.toISOString())] = 0;
   }
 
@@ -139,16 +144,30 @@ export async function fetchTopOfficeLeads(
   sb: SupabaseClient,
   topN = 5,
 ): Promise<{ name: string; leads: number }[]> {
-  const { data, error } = await sb.from("leads").select("office_id, office_name");
-  if (error) throw error;
-  const counts = new Map<string, { name: string; leads: number }>();
-  for (const r of data ?? []) {
-    const row = r as { office_id: string; office_name: string };
-    const prev = counts.get(row.office_id) ?? { name: row.office_name, leads: 0 };
-    prev.leads += 1;
-    counts.set(row.office_id, prev);
+  // Only office_id is read per lead (half the bytes); names come from the small offices table.
+  // leads.office_id has ON DELETE CASCADE, so every counted office still exists.
+  const data = await fetchAllRows<{ office_id: string }>((from, to) =>
+    sb.from("leads").select("office_id").order("id", { ascending: true }).range(from, to),
+  );
+  const counts = new Map<string, number>();
+  for (const row of data) {
+    if (!row.office_id) continue;
+    counts.set(row.office_id, (counts.get(row.office_id) ?? 0) + 1);
   }
-  return [...counts.values()].sort((a, b) => b.leads - a.leads).slice(0, topN);
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, topN);
+  if (top.length === 0) return [];
+  const { data: offices, error } = await sb
+    .from("offices")
+    .select("id, name")
+    .in(
+      "id",
+      top.map(([id]) => id),
+    );
+  if (error) throw error;
+  const names = new Map(
+    (offices ?? []).map((o) => [(o as { id: string }).id, (o as { name: string }).name]),
+  );
+  return top.map(([id, leads]) => ({ name: names.get(id) ?? "—", leads }));
 }
 
 export async function fetchDashboardCounts(sb: SupabaseClient): Promise<{
@@ -175,8 +194,7 @@ export async function fetchDashboardCounts(sb: SupabaseClient): Promise<{
   if (waRes.error) throw waRes.error;
   if (phRes.error) throw phRes.error;
 
-  const startDay = new Date();
-  startDay.setHours(0, 0, 0, 0);
+  const startDay = riyadhStartOfDay(0);
   const { count: todayLeadsCount, error: eToday } = await sb
     .from("leads")
     .select("id", { count: "exact", head: true })

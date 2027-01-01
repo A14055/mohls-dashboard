@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllRows } from "./fetch-all-rows";
 
 import type { Office, OfficeAdminDetail, OfficeDocumentItem, OfficeLeadRow } from "@/core/types";
 import type { ActivityLogRow, OfficeModerationStatus, OfficeRow } from "@/core/types/database";
@@ -38,10 +39,11 @@ async function fetchDocumentKeysGrouped(
 }
 
 async function tallyLeadsByOffice(sb: SupabaseClient): Promise<Map<string, number>> {
-  const { data, error } = await sb.from("leads").select("office_id");
-  if (error) throw error;
+  const data = await fetchAllRows<{ office_id?: string }>((from, to) =>
+    sb.from("leads").select("office_id").order("id", { ascending: true }).range(from, to),
+  );
   const map = new Map<string, number>();
-  for (const raw of data ?? []) {
+  for (const raw of data) {
     const oid = (raw as { office_id?: string }).office_id;
     if (!oid) continue;
     map.set(oid, (map.get(oid) ?? 0) + 1);

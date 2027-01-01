@@ -154,7 +154,7 @@ function Dashboard() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <SectionCard
           title="الـ Leads خلال أسبوعين"
-          description="المقارنة بين الـ Leads والزيارات اليومية"
+          description="عدد الـ Leads اليومية (بتوقيت الرياض)"
           className="lg:col-span-2"
         >
           <div className="h-[280px]">
@@ -198,13 +198,6 @@ function Dashboard() {
                     fontSize: 12,
                   }}
                   labelStyle={{ color: "var(--color-foreground)", fontWeight: 600 }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="visits"
-                  stroke="var(--color-chart-1)"
-                  fill="url(#g2)"
-                  strokeWidth={2}
                 />
                 <Area
                   type="monotone"
