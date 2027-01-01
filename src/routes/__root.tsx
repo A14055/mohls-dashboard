@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  type ErrorComponentProps,
   Outlet,
   Link,
   createRootRouteWithContext,
@@ -36,7 +37,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   const isDev = import.meta.env.DEV;
@@ -47,7 +48,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         <p className="mt-2 text-sm text-muted-foreground">حاول مجدداً أو ارجع للصفحة الرئيسية.</p>
         {isDev ? (
           <pre className="mt-4 max-h-40 overflow-auto rounded-lg border border-border bg-muted/50 p-3 text-start text-xs text-muted-foreground break-words whitespace-pre-wrap">
-            {error.message}
+            {error instanceof Error ? error.message : String(error)}
           </pre>
         ) : null}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
