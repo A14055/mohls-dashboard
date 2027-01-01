@@ -9,15 +9,30 @@ export async function fetchAllRows<T>(
   build: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
 ): Promise<T[]> {
   const out: T[] = [];
-  for (let from = 0; ; from += SUPABASE_PAGE_SIZE) {
+  const fetchPage = async (index: number): Promise<T[]> => {
+    const from = index * SUPABASE_PAGE_SIZE;
     const { data, error } = await build(from, from + SUPABASE_PAGE_SIZE - 1);
     if (error) throw error;
-    const page = (data ?? []) as T[];
-    out.push(...page);
-    if (page.length < SUPABASE_PAGE_SIZE) break;
+    return (data ?? []) as T[];
+  };
+  // First page alone: most tables fit in it, so small reads stay one request.
+  const first = await fetchPage(0);
+  out.push(...first);
+  if (first.length < SUPABASE_PAGE_SIZE) return out;
+  // Then pages in parallel batches, in order, until a short page is reached.
+  for (let next = 1; ; next += PARALLEL_PAGES) {
+    const batch = await Promise.all(
+      Array.from({ length: PARALLEL_PAGES }, (_, i) => fetchPage(next + i)),
+    );
+    for (const page of batch) {
+      out.push(...page);
+      if (page.length < SUPABASE_PAGE_SIZE) return out;
+    }
   }
-  return out;
 }
+
+/** Pages fetched at the same time after the first one. */
+const PARALLEL_PAGES = 4;
 
 /** Saudi Arabia is UTC+3 all year (no DST). */
 const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000;
